@@ -90,7 +90,7 @@ describe('update_mr', () => {
 
   it('sends state_event close and returns the closed state', async () => {
     const client = makeClient({ 'merge_requests': { web_url: 'u', iid: 117, state: 'closed' } })
-    const result = await updateMrTool(client, { project_id: 'apollo/journey-trigger', mr_iid: 117, state_event: 'close' })
+    const result = await updateMrTool(client, { project_id: 'group/project', mr_iid: 117, state_event: 'close' })
     const body = JSON.parse((client.request as ReturnType<typeof vi.fn>).mock.calls[0][1].body)
     expect(body).toEqual({ state_event: 'close' })
     expect(result.state).toBe('closed')
