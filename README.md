@@ -38,6 +38,7 @@ That's it. Restart your AI client and start using GitLab tools.
 | `post_review_findings` | Post a code-review report as anchored inline MR comments (reconciles on re-run) |
 | `approve_mr` | Approve an MR |
 | `merge_mr` | Merge an MR |
+| `create_branch` | Create a branch from a branch, tag or SHA (works for protected `release/*` branches) |
 | `get_pipeline_status` | Get the latest pipeline for a branch |
 | `get_pipeline_errors` | Fetch logs from failed jobs |
 | `list_pipeline_jobs` | List all jobs in a pipeline |
