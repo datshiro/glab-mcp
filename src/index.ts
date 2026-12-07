@@ -16,6 +16,7 @@ import { createMrTool, updateMrTool, listMrsTool, listLabelsTool, commentMrTool,
 import { postReviewFindingsTool } from './tools/mr-review.js'
 import { getPipelineStatusTool, getPipelineErrorsTool, listPipelineJobsTool, retryPipelineTool, getJobDetailTool, playJobTool, watchJobTool } from './tools/pipeline.js'
 import { shipMrTool, watchPipelineTool } from './tools/workflow.js'
+import { createBranchTool } from './tools/repository.js'
 
 // When run directly in a terminal (not piped by an MCP client), explain how to use it.
 if (process.stdin.isTTY) {
@@ -238,6 +239,20 @@ server.registerTool('get_mr_status_checks', {
   },
 }, async (args) => {
   const result = await getMrStatusChecksTool(client, args)
+  return { content: [{ type: 'text', text: JSON.stringify(result) }] }
+})
+
+// ── Repository tools ───────────────────────────────────────────────────────────
+
+server.registerTool('create_branch', {
+  description: 'Create a branch in a GitLab project from a branch, tag or commit SHA. Use this for protected branch patterns (e.g. release/*) that refuse creation via git push.',
+  inputSchema: {
+    project_id: z.union([z.number(), z.string()]).describe('Project ID or URL-encoded path — extract everything between the host and /-/ from a GitLab URL (e.g. "group/project" or "group/sub/project")'),
+    branch: z.string().min(1).describe('Name of the new branch (e.g. release/1.2.0)'),
+    ref: z.string().min(1).describe('Branch name, tag or commit SHA to create the branch from'),
+  },
+}, async (args) => {
+  const result = await createBranchTool(client, args)
   return { content: [{ type: 'text', text: JSON.stringify(result) }] }
 })
 
