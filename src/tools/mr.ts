@@ -26,18 +26,25 @@ export async function createMrTool(
 
 export async function updateMrTool(
   client: GitLabClient,
-  args: { project_id: number | string; mr_iid: number; title?: string; description?: string; labels?: string; target_branch?: string }
+  args: { project_id: number | string; mr_iid: number; title?: string; description?: string; labels?: string; target_branch?: string; state_event?: 'close' | 'reopen' }
 ) {
   const body: Record<string, unknown> = {}
   if (args.title !== undefined) body.title = args.title
   if (args.description !== undefined) body.description = args.description
   if (args.labels !== undefined) body.labels = args.labels
   if (args.target_branch !== undefined) body.target_branch = args.target_branch
+  if (args.state_event !== undefined) body.state_event = args.state_event
 
   const mr = await client.request<{ web_url: string; iid: number; state: string }>(
     `/api/v4/projects/${encodeId(args.project_id)}/merge_requests/${Number(args.mr_iid)}`,
     { method: 'PUT', body: JSON.stringify(body) }
   )
+  if (args.state_event !== undefined) {
+    const expected = args.state_event === 'close' ? 'closed' : 'opened'
+    if (mr.state !== expected) {
+      throw new Error(`MR !${mr.iid} is ${mr.state}; state_event=${args.state_event} was not applied`)
+    }
+  }
   return { url: mr.web_url, iid: mr.iid, state: mr.state }
 }
 
