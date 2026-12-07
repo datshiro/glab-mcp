@@ -87,6 +87,34 @@ describe('update_mr', () => {
     const body = JSON.parse((client.request as ReturnType<typeof vi.fn>).mock.calls[0][1].body)
     expect(body).toEqual({ labels: 'docs' })
   })
+
+  it('sends state_event close and returns the closed state', async () => {
+    const client = makeClient({ 'merge_requests': { web_url: 'u', iid: 117, state: 'closed' } })
+    const result = await updateMrTool(client, { project_id: 'apollo/journey-trigger', mr_iid: 117, state_event: 'close' })
+    const body = JSON.parse((client.request as ReturnType<typeof vi.fn>).mock.calls[0][1].body)
+    expect(body).toEqual({ state_event: 'close' })
+    expect(result.state).toBe('closed')
+  })
+
+  it('throws when close is not applied because the MR is merged', async () => {
+    const client = makeClient({ 'merge_requests': { web_url: 'u', iid: 90, state: 'merged' } })
+    await expect(updateMrTool(client, { project_id: 42, mr_iid: 90, state_event: 'close' }))
+      .rejects.toThrow('MR !90 is merged; state_event=close was not applied')
+  })
+
+  it('treats closing an already closed MR as success', async () => {
+    const client = makeClient({ 'merge_requests': { web_url: 'u', iid: 108, state: 'closed' } })
+    const result = await updateMrTool(client, { project_id: 42, mr_iid: 108, state_event: 'close' })
+    expect(result.state).toBe('closed')
+  })
+
+  it('sends state_event reopen and returns the opened state', async () => {
+    const client = makeClient({ 'merge_requests': { web_url: 'u', iid: 5, state: 'opened' } })
+    const result = await updateMrTool(client, { project_id: 42, mr_iid: 5, state_event: 'reopen' })
+    const body = JSON.parse((client.request as ReturnType<typeof vi.fn>).mock.calls[0][1].body)
+    expect(body).toEqual({ state_event: 'reopen' })
+    expect(result.state).toBe('opened')
+  })
 })
 
 describe('list_mrs', () => {

@@ -86,6 +86,7 @@ server.registerTool('update_mr', {
     description: z.string().optional().describe('New MR description'),
     labels: z.string().optional().describe('Comma-separated labels'),
     target_branch: z.string().optional().describe('New target branch'),
+    state_event: z.enum(['close', 'reopen']).optional().describe('Close or reopen the MR'),
   },
 }, async (args) => {
   const result = await updateMrTool(client, args)
