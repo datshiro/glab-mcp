@@ -31,6 +31,7 @@ That's it. Restart your AI client and start using GitLab tools.
 | `ship_mr` | Stage everything, commit, push, open MR — one call |
 | `watch_pipeline` | Poll a pipeline until done; returns error logs on failure |
 | `create_mr` | Create a merge request |
+| `update_mr` | Update an MR's title, description, labels or target branch; close or reopen it |
 | `list_mrs` | List / filter MRs by state, author, or label |
 | `comment_mr` | Post a comment on an MR |
 | `resolve_mr_discussion` | Mark an MR discussion thread resolved / unresolved |
