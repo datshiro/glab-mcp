@@ -15,6 +15,7 @@ export interface ExistingThread {
 
 interface DiscussionNote {
   id: number
+  author?: { id: number }
   body: string
   resolvable: boolean
   resolved: boolean
@@ -29,11 +30,13 @@ function encodeId(id: number | string): string {
   return typeof id === 'string' ? encodeURIComponent(id) : String(id)
 }
 
-export function extractToolThreads(discussions: Discussion[]): Map<string, ExistingThread> {
+// A thread is ours only if its root note carries the marker AND was written by the token user,
+// so a run never edits or resolves a teammate's thread that happens to carry the same marker.
+export function extractToolThreads(discussions: Discussion[], ownerId: number): Map<string, ExistingThread> {
   const out = new Map<string, ExistingThread>()
   for (const d of discussions) {
     const root = d.notes?.[0]
-    if (!root) continue
+    if (!root || root.author?.id !== ownerId) continue
     const m = root.body.match(MARKER_RE)
     if (!m) continue
     out.set(m[1], {
