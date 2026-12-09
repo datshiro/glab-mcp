@@ -43,6 +43,8 @@ function makeRequestSpy(handlers: Array<(call: RequestCall) => unknown | Promise
   }
 }
 
+const TOKEN_USER = { id: 7 }
+
 const refs: DiffRefs = {
   base_sha: 'b',
   start_sha: 's',
@@ -220,6 +222,7 @@ describe('postReviewFindingsTool — core POST + fallback', () => {
 
   function defaultHandlers(diffFiles: string[]) {
     return [
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(diffFiles),
       () => [], // GET /discussions baseline — empty so reconcile becomes a pure POST path
@@ -255,6 +258,7 @@ describe('postReviewFindingsTool — core POST + fallback', () => {
     const { client, calls } = makeRequestSpy([
       ({ path, init }) => {
         if (init?.method === 'POST') return { id: 'd1', notes: [{ id: 1 }] }
+        if (path === '/api/v4/user') return TOKEN_USER
         if (path.endsWith('/merge_requests/1')) return mrPayload()
         if (path.includes('/diffs?page=1&')) return diffsPayload(firstPage)
         if (path.includes('/diffs?page=2&')) return diffsPayload(['src/late.ts'])
@@ -348,28 +352,38 @@ describe('extractToolThreads', () => {
       {
         id: 'd1',
         notes: [
-          { id: 100, body: `Some body\n<!-- glab-mcp-finding:${h} -->`, resolvable: true, resolved: false },
+          { id: 100, author: TOKEN_USER, body: `Some body\n<!-- glab-mcp-finding:${h} -->`, resolvable: true, resolved: false },
         ],
       },
     ]
-    const m = extractToolThreads(discussions)
+    const m = extractToolThreads(discussions, TOKEN_USER.id)
     expect(m.size).toBe(1)
     expect(m.get(h)).toMatchObject({ discussion_id: 'd1', note_id: 100, resolved: false })
   })
 
   it('ignores threads without our marker', () => {
     const discussions = [
-      { id: 'd1', notes: [{ id: 1, body: 'human comment', resolvable: false, resolved: false }] },
-      { id: 'd2', notes: [{ id: 2, body: '<!-- some-other-tool:abc -->', resolvable: false, resolved: false }] },
+      { id: 'd1', notes: [{ author: TOKEN_USER, id: 1, body: 'human comment', resolvable: false, resolved: false }] },
+      { id: 'd2', notes: [{ author: TOKEN_USER, id: 2, body: '<!-- some-other-tool:abc -->', resolvable: false, resolved: false }] },
     ]
-    expect(extractToolThreads(discussions).size).toBe(0)
+    expect(extractToolThreads(discussions, TOKEN_USER.id).size).toBe(0)
+  })
+
+  it('ignores marker threads authored by another user or with no author', () => {
+    const h = computeHash({ file: 'a.ts', new_line: 1, severity: 'high', title: 't', body: 'b' })
+    const body = `x\n<!-- glab-mcp-finding:${h} -->`
+    const m = extractToolThreads([
+      { id: 'd1', notes: [{ author: { id: 8 }, id: 1, body, resolvable: true, resolved: false }] },
+      { id: 'd2', notes: [{ id: 2, body, resolvable: true, resolved: false }] },
+    ], TOKEN_USER.id)
+    expect(m.size).toBe(0)
   })
 
   it('preserves resolved flag', () => {
     const h = computeHash({ file: 'a.ts', new_line: 1, severity: 'low', title: 't', body: 'b' })
     const m = extractToolThreads([
-      { id: 'd1', notes: [{ id: 1, body: `x\n<!-- glab-mcp-finding:${h} -->`, resolvable: true, resolved: true }] },
-    ])
+      { id: 'd1', notes: [{ author: TOKEN_USER, id: 1, body: `x\n<!-- glab-mcp-finding:${h} -->`, resolvable: true, resolved: true }] },
+    ], TOKEN_USER.id)
     expect(m.get(h)?.resolved).toBe(true)
   })
 })
@@ -391,9 +405,10 @@ describe('postReviewFindingsTool — reconcile', () => {
 
   it('marks identical-body finding as unchanged (no PUT, no POST)', async () => {
     const existing = [
-      { id: 'd1', notes: [{ id: 100, body: findingBody, resolvable: true, resolved: false }] },
+      { id: 'd1', notes: [{ author: TOKEN_USER, id: 100, body: findingBody, resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -408,9 +423,10 @@ describe('postReviewFindingsTool — reconcile', () => {
 
   it('updates differing body via PUT to existing note', async () => {
     const existing = [
-      { id: 'd1', notes: [{ id: 100, body: `old body\n<!-- glab-mcp-finding:${findingHash} -->`, resolvable: true, resolved: false }] },
+      { id: 'd1', notes: [{ author: TOKEN_USER, id: 100, body: `old body\n<!-- glab-mcp-finding:${findingHash} -->`, resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -426,9 +442,10 @@ describe('postReviewFindingsTool — reconcile', () => {
 
   it('leaves resolved threads alone (treated as unchanged)', async () => {
     const existing = [
-      { id: 'd1', notes: [{ id: 100, body: `old\n<!-- glab-mcp-finding:${findingHash} -->`, resolvable: true, resolved: true }] },
+      { id: 'd1', notes: [{ author: TOKEN_USER, id: 100, body: `old\n<!-- glab-mcp-finding:${findingHash} -->`, resolvable: true, resolved: true }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -441,9 +458,10 @@ describe('postReviewFindingsTool — reconcile', () => {
   it('auto-resolves stale findings (in existing, not in new)', async () => {
     const staleHash = computeHash({ file: 'src/stale.ts', new_line: 5, severity: 'low', title: 'gone', body: 'b' })
     const existing = [
-      { id: 'd-stale', notes: [{ id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
+      { id: 'd-stale', notes: [{ author: TOKEN_USER, id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -472,9 +490,10 @@ describe('postReviewFindingsTool — reconcile', () => {
   it('auto_resolve_stale=false keeps stale threads open', async () => {
     const staleHash = computeHash({ file: 'src/stale.ts', new_line: 5, severity: 'low', title: 'gone', body: 'b' })
     const existing = [
-      { id: 'd-stale', notes: [{ id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
+      { id: 'd-stale', notes: [{ author: TOKEN_USER, id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -488,14 +507,15 @@ describe('postReviewFindingsTool — reconcile', () => {
   it('paginates /discussions across multiple pages', async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => ({
       id: `d${i}`,
-      notes: [{ id: i, body: `<!-- glab-mcp-finding:${'a'.repeat(40)} -->`, resolvable: true, resolved: false }],
+      notes: [{ author: TOKEN_USER, id: i, body: `<!-- glab-mcp-finding:${'a'.repeat(40)} -->`, resolvable: true, resolved: false }],
     }))
     const page2 = Array.from({ length: 30 }, (_, i) => ({
       id: `e${i}`,
-      notes: [{ id: 1000 + i, body: `<!-- glab-mcp-finding:${'b'.repeat(40)} -->`, resolvable: true, resolved: false }],
+      notes: [{ author: TOKEN_USER, id: 1000 + i, body: `<!-- glab-mcp-finding:${'b'.repeat(40)} -->`, resolvable: true, resolved: false }],
     }))
     const discussionsCalls: RequestCall[] = []
     const { client } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       (call) => { discussionsCalls.push(call); return page1 },
@@ -510,9 +530,10 @@ describe('postReviewFindingsTool — reconcile', () => {
 
   it('does not touch threads lacking our marker', async () => {
     const existing = [
-      { id: 'd-human', notes: [{ id: 1, body: 'pure human comment', resolvable: true, resolved: false }] },
+      { id: 'd-human', notes: [{ author: TOKEN_USER, id: 1, body: 'pure human comment', resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -527,10 +548,11 @@ describe('postReviewFindingsTool — reconcile', () => {
   it('stale-resolve only touches marker-tagged threads, never human comments', async () => {
     const staleHash = computeHash({ file: 'src/old.ts', new_line: 5, severity: 'low', title: 'gone', body: 'b' })
     const existing = [
-      { id: 'd-human', notes: [{ id: 1, body: 'WIP do not resolve', resolvable: true, resolved: false }] },
-      { id: 'd-stale', notes: [{ id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
+      { id: 'd-human', notes: [{ author: TOKEN_USER, id: 1, body: 'WIP do not resolve', resolvable: true, resolved: false }] },
+      { id: 'd-stale', notes: [{ author: TOKEN_USER, id: 99, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
     ]
     const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
       () => mrPayload(),
       () => diffsPayload(['src/a.ts']),
       discussionsHandlerOnce(existing),
@@ -551,5 +573,68 @@ describe('postReviewFindingsTool — reconcile', () => {
     expect(r.inline).toEqual([])
     expect(r.auto_resolved).toEqual([])
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('postReviewFindingsTool — thread ownership', () => {
+  const baseArgs = { project_id: 42, mr_iid: 1 }
+  const teammate = { id: 8 }
+  const finding: Finding = { file: 'src/a.ts', new_line: 10, severity: 'high', title: 'X', body: 'b' }
+  const findingHash = computeHash(finding)
+  const staleHash = computeHash({ file: 'src/stale.ts', new_line: 5, severity: 'low', title: 'gone', body: 'b' })
+
+  function discussionsWith(author: { id: number }) {
+    return [
+      { id: 'd-match', notes: [{ id: 100, author, body: `old body\n<!-- glab-mcp-finding:${findingHash} -->`, resolvable: true, resolved: false }] },
+      { id: 'd-stale', notes: [{ id: 99, author, body: `<!-- glab-mcp-finding:${staleHash} -->`, resolvable: true, resolved: false }] },
+    ]
+  }
+
+  it('never resolves or edits a marker thread authored by someone else', async () => {
+    const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
+      () => mrPayload(),
+      () => diffsPayload(['src/a.ts']),
+      () => discussionsWith(teammate),
+      () => ({ id: 'd-new', notes: [{ id: 1 }] }),
+    ])
+    const r = await postReviewFindingsTool(client, { ...baseArgs, findings: [finding] })
+    expect(calls[0].path).toBe('/api/v4/user')
+    expect(r.auto_resolved).toHaveLength(0)
+    expect(r.updated).toHaveLength(0)
+    expect(r.inline).toHaveLength(1)
+    expect(calls.filter(c => c.init?.method === 'PUT')).toHaveLength(0)
+  })
+
+  it('updates and resolves marker threads authored by the token user', async () => {
+    const { client, calls } = makeRequestSpy([
+      () => TOKEN_USER,
+      () => mrPayload(),
+      () => diffsPayload(['src/a.ts']),
+      () => discussionsWith(TOKEN_USER),
+      () => ({ id: 100 }),
+      () => ({ id: 'd-stale', resolved: true }),
+    ])
+    const r = await postReviewFindingsTool(client, { ...baseArgs, findings: [finding] })
+    expect(r.updated).toHaveLength(1)
+    expect(r.auto_resolved).toHaveLength(1)
+    expect(r.inline).toHaveLength(0)
+    const puts = calls.filter(c => c.init?.method === 'PUT').map(c => c.path)
+    expect(puts.some(p => p.includes('/discussions/d-match/notes/100'))).toBe(true)
+    expect(puts.some(p => p.includes('/discussions/d-stale?resolved=true'))).toBe(true)
+    expect(calls.filter(c => c.path === '/api/v4/user')).toHaveLength(1)
+  })
+
+  it('writes nothing when the current-user lookup fails', async () => {
+    const { client, calls } = makeRequestSpy([
+      ({ path }) => {
+        if (path === '/api/v4/user') throw new GitLabError('Forbidden', 403)
+        if (path.endsWith('/merge_requests/1')) return mrPayload()
+        if (path.includes('/diffs?')) return diffsPayload(['src/a.ts'])
+        return discussionsWith(TOKEN_USER)
+      },
+    ])
+    await expect(postReviewFindingsTool(client, { ...baseArgs, findings: [finding] })).rejects.toThrow()
+    expect(calls.filter(c => c.init?.method === 'PUT' || c.init?.method === 'POST')).toHaveLength(0)
   })
 })

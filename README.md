@@ -288,7 +288,7 @@ Designed to consume `/ck:code-review` output. Pass either structured `findings` 
 }
 ```
 
-**Safety:** the tool only ever inspects, updates, or resolves threads carrying its own hidden marker (`<!-- glab-mcp-finding:HASH -->`). Human comments and other bots are never touched. Empty `findings` is a no-op — `auto_resolve_stale` only runs when at least one finding is supplied, so a buggy upstream returning `[]` cannot silently clear prior threads.
+**Safety:** the tool only ever inspects, updates, or resolves threads it owns: the root note must carry its hidden marker (`<!-- glab-mcp-finding:HASH -->`) **and** be authored by the token user (`GET /api/v4/user`, fetched once per call). A marker thread posted from someone else's token is never edited or resolved; a matching finding gets a new thread instead. Human comments and other bots are never touched. Empty `findings` is a no-op — `auto_resolve_stale` only runs when at least one finding is supplied, so a buggy upstream returning `[]` cannot silently clear prior threads.
 
 **v1 scope:** single-line anchoring only. Multi-line ranges planned for v1.1.
 

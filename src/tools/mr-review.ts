@@ -98,7 +98,8 @@ export async function postReviewFindingsTool(
   // since an upstream bug producing [] would otherwise silently clear every prior thread.
   if (findings.length === 0) return result
 
-  const [mr, diffs, existingDiscussions] = await Promise.all([
+  const [currentUser, mr, diffs, existingDiscussions] = await Promise.all([
+    dedupe ? client.request<{ id: number }>('/api/v4/user') : Promise.resolve(null),
     client.request<MrPayload>(`/api/v4/projects/${encodeId(projectId)}/merge_requests/${mrIid}`),
     // A partial file list would mark later files off-diff. Diff pages carry full patches, and some
     // GitLab servers return 500 for per_page >= 40, so page by GitLab's default of 20.
@@ -111,7 +112,7 @@ export async function postReviewFindingsTool(
     dedupe ? fetchAllDiscussions(client, projectId, mrIid) : Promise.resolve([]),
   ])
   const diffFiles = diffFileSet(diffs)
-  const existingByHash = dedupe ? extractToolThreads(existingDiscussions) : new Map()
+  const existingByHash = currentUser ? extractToolThreads(existingDiscussions, currentUser.id) : new Map()
   const buckets = dedupe
     ? reconcile(findings, existingByHash)
     : { unchanged: [] as Finding[], updated: [], toPost: findings, stale: [] }
