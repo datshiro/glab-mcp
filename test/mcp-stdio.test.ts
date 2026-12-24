@@ -22,13 +22,14 @@ describe('MCP stdio compatibility', () => {
       await client.connect(transport)
       const { tools } = await client.listTools()
 
-      expect(tools).toHaveLength(23)
+      expect(tools).toHaveLength(24)
       expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
         'create_mr',
         'list_mrs',
         'get_pipeline_status',
         'ship_mr',
         'resolve_mr_discussion',
+        'list_mr_threads',
         'reply_mr_discussion',
         'create_branch',
       ]))

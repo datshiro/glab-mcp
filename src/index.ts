@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { loadConfig } from './config.js'
 import { GitLabClient } from './gitlab-client.js'
 import { createMrTool, updateMrTool, listMrsTool, listLabelsTool, commentMrTool, approveMrTool, getMrTool, mergeMrTool, listMrDiscussionsTool, resolveMrDiscussionTool, replyMrDiscussionTool, getMrStatusChecksTool } from './tools/mr.js'
+import { listMrThreadsTool } from './tools/mr-threads.js'
 import { postReviewFindingsTool } from './tools/mr-review.js'
 import { getPipelineStatusTool, getPipelineErrorsTool, listPipelineJobsTool, retryPipelineTool, getJobDetailTool, playJobTool, watchJobTool } from './tools/pipeline.js'
 import { shipMrTool, watchPipelineTool } from './tools/workflow.js'
@@ -178,6 +179,18 @@ server.registerTool('list_mr_discussions', {
   },
 }, async (args) => {
   const result = await listMrDiscussionsTool(client, args)
+  return { content: [{ type: 'text', text: JSON.stringify(result) }] }
+})
+
+server.registerTool('list_mr_threads', {
+  description: 'List every review thread of a GitLab merge request in a compact form: all pages, replies, resolve state, position, and which threads post_review_findings created for the token user (own_finding). System notes and plain comments are left out. Set save_to to write the result to a file and get only counts back, which keeps comment text out of the conversation.',
+  inputSchema: {
+    project_id: z.union([z.number(), z.string()]).describe('Project ID or URL-encoded path — extract everything between the host and /-/ from a GitLab URL (e.g. "group/project" or "group/sub/project")'),
+    mr_iid: z.coerce.number().int().describe('MR internal ID (the number at the end of the GitLab MR URL)'),
+    save_to: z.string().optional().describe('Absolute path of a new .json file for the result; an existing file is never overwritten'),
+  },
+}, async (args) => {
+  const result = await listMrThreadsTool(client, args)
   return { content: [{ type: 'text', text: JSON.stringify(result) }] }
 })
 
