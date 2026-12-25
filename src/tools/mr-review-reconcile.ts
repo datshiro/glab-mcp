@@ -51,6 +51,7 @@ export function extractToolThreads(discussions: Discussion[], ownerId: number): 
 
 const MAX_PAGES = 10
 const PAGE_SIZE = 100
+export const MAX_ITEMS = MAX_PAGES * PAGE_SIZE
 
 // fetchAllPages follows GitLab's page/per_page pagination until a short page, up to maxPages.
 export async function fetchAllPages<T>(
